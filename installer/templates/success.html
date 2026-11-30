@@ -123,6 +123,21 @@
             color: #24292f;
             font-size: 14px;
         }
+        .logo {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            font-size: 14px;
+        }
+        .logo img {
+            width: 64px;
+            height: 64px;
+            border-radius: 8px;
+            flex: none;
+        }
+        .logo p {
+            margin: 0;
+        }
     </style>
 </head>
 <body>
@@ -142,6 +157,16 @@
                 to grant it access to repositories.
             </p>
             <a href="{{.InstallURL}}" target="_blank" class="btn">Install App</a>
+        </div>
+        {{end}}
+
+        {{if .IconURL}}
+        <div class="next-step">
+            <h3>Add the Logo</h3>
+            <div class="logo">
+                <img src="{{.IconURL}}" alt="{{.AppDisplayName}} logo" width="64" height="64">
+                <p>GitHub can't set an app's logo from the manifest, so add it by hand: <a href="{{.IconURL}}" download="{{.IconFile}}">download the logo</a>, open the <a href="{{.SettingsURL}}" target="_blank" rel="noopener">app's settings</a>, and under <strong>Display information</strong>, click <strong>Upload a logo</strong>.</p>
+            </div>
         </div>
         {{end}}
 

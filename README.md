@@ -119,6 +119,25 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
+## App Logo
+
+GitHub can't set an app's logo from a manifest, and has no API for it. Pass
+the logo as `Icon` instead: the installer pages show it with a link to
+download it and, once the app is created, a link to the app's settings, where
+you upload it under **Display information**. GitHub takes a PNG, JPEG, or GIF
+of at most 1 MB, and `installer.New` returns an error for anything else.
+
+```go
+//go:embed logo.png
+var logo []byte
+
+installerHandler, err := runtime.InstallerHandler(installer.Config{
+    Manifest:       manifest,
+    AppDisplayName: "My GitHub App",
+    Icon:           logo,
+})
+```
+
 ## Configuration
 
 ### Environment Variables

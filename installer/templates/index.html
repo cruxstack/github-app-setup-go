@@ -83,6 +83,29 @@
             font-size: 14px;
             color: #6e5b00;
         }
+        .logo {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            background: #f6f8fa;
+            border: 1px solid #d0d7de;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 16px;
+            font-size: 14px;
+        }
+        .logo img {
+            width: 64px;
+            height: 64px;
+            border-radius: 8px;
+            flex: none;
+        }
+        .logo p {
+            margin: 0;
+        }
+        .logo a {
+            color: #0969da;
+        }
     </style>
 </head>
 <body>
@@ -101,6 +124,13 @@
         {{else}}
         <div class="info">
             Creating app for your personal account. Set <code>GITHUB_ORG</code> to create for an organization instead.
+        </div>
+        {{end}}
+
+        {{if .IconURL}}
+        <div class="logo">
+            <img src="{{.IconURL}}" alt="{{.AppDisplayName}} logo" width="64" height="64">
+            <p>GitHub can't set an app's logo from the manifest. Once the app is created, the next page says where to upload this one. <a href="{{.IconURL}}" download="{{.IconFile}}">Download the logo</a></p>
         </div>
         {{end}}
 

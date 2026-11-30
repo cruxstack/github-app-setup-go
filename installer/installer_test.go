@@ -365,6 +365,136 @@ func TestNew_Validation(t *testing.T) {
 	})
 }
 
+// imageOf returns size bytes that start with header, which is all content
+// sniffing reads.
+func imageOf(header string, size int) []byte {
+	b := make([]byte, size)
+	copy(b, header)
+	return b
+}
+
+func TestNew_Icon(t *testing.T) {
+	tests := []struct {
+		name     string
+		icon     []byte
+		wantFile string
+		wantErr  string
+	}{
+		{"png", imageOf("\x89PNG\r\n\x1a\n", 64), "logo.png", ""},
+		{"jpeg", imageOf("\xff\xd8\xff", 64), "logo.jpg", ""},
+		{"gif", imageOf("GIF89a", 64), "logo.gif", ""},
+		{"1 MB png", imageOf("\x89PNG\r\n\x1a\n", 1<<20), "logo.png", ""},
+		{"too big", imageOf("\x89PNG\r\n\x1a\n", 1<<20+1), "", "github takes at most"},
+		{"not an image", []byte("<svg xmlns='http://www.w3.org/2000/svg'/>"), "", "github takes png, jpeg, or gif"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, err := New(Config{Store: &mockStore{}, Icon: tt.icon})
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("New() error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			if h.iconFile != tt.wantFile {
+				t.Errorf("iconFile = %q, want %q", h.iconFile, tt.wantFile)
+			}
+		})
+	}
+}
+
+func TestHandler_Icon(t *testing.T) {
+	png := imageOf("\x89PNG\r\n\x1a\n", 64)
+	registered := func(slug string) *mockStore {
+		return &mockStore{
+			statusFunc: func(ctx context.Context) (*configstore.InstallerStatus, error) {
+				return &configstore.InstallerStatus{Registered: true, AppID: 1, AppSlug: slug}, nil
+			},
+		}
+	}
+
+	tests := []struct {
+		name    string
+		store   *mockStore
+		org     string
+		icon    []byte
+		want    []string
+		notWant []string
+	}{
+		{
+			name:  "setup page shows the logo",
+			store: &mockStore{},
+			icon:  png,
+			want:  []string{`src="data:image/png;base64,`, `download="logo.png"`},
+		},
+		{
+			name:    "setup page without an icon",
+			store:   &mockStore{},
+			notWant: []string{"data:image"},
+		},
+		{
+			name:  "org app links its settings",
+			store: registered("my-app"),
+			org:   "my-org",
+			icon:  png,
+			want:  []string{"Add the Logo", `href="https://github.com/organizations/my-org/settings/apps/my-app"`, `download="logo.png"`},
+		},
+		{
+			name:  "personal app links its settings",
+			store: registered("my-app"),
+			icon:  png,
+			want:  []string{`href="https://github.com/settings/apps/my-app"`},
+		},
+		{
+			name:  "settings link escapes the org",
+			store: registered("my-app"),
+			org:   "../evil",
+			icon:  png,
+			want:  []string{"/organizations/..%2fevil/settings/apps/my-app"},
+		},
+		{
+			name:    "no logo step without a slug",
+			store:   registered(""),
+			icon:    png,
+			notWant: []string{"Add the Logo"},
+		},
+		{
+			name:    "no logo step without an icon",
+			store:   registered("my-app"),
+			notWant: []string{"Add the Logo", "data:image"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, err := New(Config{Store: tt.store, GitHubOrg: tt.org, Icon: tt.icon})
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/setup", nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+			}
+			body := strings.ToLower(rec.Body.String())
+			for _, w := range tt.want {
+				if !strings.Contains(body, strings.ToLower(w)) {
+					t.Errorf("page does not contain %q", w)
+				}
+			}
+			for _, w := range tt.notWant {
+				if strings.Contains(body, strings.ToLower(w)) {
+					t.Errorf("page contains %q", w)
+				}
+			}
+		})
+	}
+}
+
 func TestHandler_ServeHTTP_Routing(t *testing.T) {
 	store := &mockStore{
 		statusFunc: func(ctx context.Context) (*configstore.InstallerStatus, error) {

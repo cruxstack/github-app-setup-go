@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -37,6 +38,9 @@ const (
 	disableSetupPath  = "/setup/disable"
 )
 
+// maxIconSize is the largest logo GitHub takes.
+const maxIconSize = 1 << 20
+
 // CredentialsSavedFunc is called after credentials are saved.
 type CredentialsSavedFunc func(ctx context.Context, creds *configstore.AppCredentials) error
 
@@ -50,6 +54,11 @@ type Config struct {
 	RedirectURL        string
 	WebhookURL         string
 	OnCredentialsSaved CredentialsSavedFunc
+
+	// Icon is an optional logo for the app: a PNG, JPEG, or GIF of at most
+	// 1 MB. GitHub can't set a logo from a manifest, so the installer pages
+	// show it with a link to download it and say where to upload it.
+	Icon []byte
 
 	// OnReloadNeeded is called after credentials are saved to trigger
 	// a configuration reload. This should be wired to the Runtime's
@@ -67,7 +76,9 @@ func NewConfigFromEnv() Config {
 
 // Handler handles the GitHub App manifest installation flow.
 type Handler struct {
-	config Config
+	config   Config
+	iconURL  template.URL
+	iconFile string
 }
 
 type indexTemplateData struct {
@@ -79,6 +90,8 @@ type indexTemplateData struct {
 	WebhookURL     string
 	NeedsWebhook   bool
 	DefaultAppName string
+	IconURL        template.URL
+	IconFile       string
 }
 
 type successTemplateData struct {
@@ -89,6 +102,9 @@ type successTemplateData struct {
 	InstallURL        string
 	DisableActionURL  string
 	InstallerDisabled bool
+	IconURL           template.URL
+	IconFile          string
+	SettingsURL       string
 }
 
 // New creates a new installer Handler with the given configuration.
@@ -103,7 +119,30 @@ func New(cfg Config) (*Handler, error) {
 	if cfg.AppDisplayName == "" {
 		cfg.AppDisplayName = "GitHub App"
 	}
-	return &Handler{config: cfg}, nil
+	h := &Handler{config: cfg}
+	if len(cfg.Icon) > 0 {
+		iconURL, iconFile, err := iconData(cfg.Icon)
+		if err != nil {
+			return nil, err
+		}
+		h.iconURL, h.iconFile = iconURL, iconFile
+	}
+	return h, nil
+}
+
+// iconData returns icon as a data URL and a file name for downloading it,
+// or an error if GitHub won't take it as a logo.
+func iconData(icon []byte) (template.URL, string, error) {
+	if len(icon) > maxIconSize {
+		return "", "", fmt.Errorf("icon is %d bytes; github takes at most %d", len(icon), maxIconSize)
+	}
+	ext := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif"}
+	contentType := http.DetectContentType(icon)
+	if ext[contentType] == "" {
+		return "", "", fmt.Errorf("icon is %s; github takes png, jpeg, or gif", contentType)
+	}
+	dataURL := "data:" + contentType + ";base64," + base64.StdEncoding.EncodeToString(icon)
+	return template.URL(dataURL), "logo." + ext[contentType], nil
 }
 
 // ServeHTTP implements http.Handler.
@@ -216,6 +255,8 @@ func (h *Handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		WebhookURL:     webhookURL,
 		NeedsWebhook:   h.config.WebhookURL == "",
 		DefaultAppName: defaultAppName,
+		IconURL:        h.iconURL,
+		IconFile:       h.iconFile,
 	}
 
 	var buf bytes.Buffer
@@ -385,6 +426,7 @@ func (h *Handler) successDataFromCreds(creds *configstore.AppCredentials) succes
 		DisableActionURL: disableSetupPath,
 	}
 	data.InstallURL = h.installURLFor(creds.AppSlug, creds.HTMLURL)
+	h.addIcon(&data)
 	return data
 }
 
@@ -401,7 +443,31 @@ func (h *Handler) successDataFromStatus(status *configstore.InstallerStatus) suc
 		DisableActionURL:  disableSetupPath,
 	}
 	data.InstallURL = h.installURLFor(status.AppSlug, status.HTMLURL)
+	h.addIcon(&data)
 	return data
+}
+
+// addIcon adds the logo, and the settings page to upload it on, when both
+// are known.
+func (h *Handler) addIcon(data *successTemplateData) {
+	settingsURL := h.settingsURLFor(data.AppSlug)
+	if h.iconURL == "" || settingsURL == "" {
+		return
+	}
+	data.IconURL, data.IconFile, data.SettingsURL = h.iconURL, h.iconFile, settingsURL
+}
+
+// settingsURLFor returns the settings page of the app with the given slug,
+// where its logo is uploaded.
+func (h *Handler) settingsURLFor(slug string) string {
+	if slug == "" {
+		return ""
+	}
+	if h.config.GitHubOrg != "" {
+		return fmt.Sprintf("%s/organizations/%s/settings/apps/%s",
+			h.config.GitHubURL, url.PathEscape(h.config.GitHubOrg), url.PathEscape(slug))
+	}
+	return fmt.Sprintf("%s/settings/apps/%s", h.config.GitHubURL, url.PathEscape(slug))
 }
 
 func (h *Handler) installURLFor(slug, htmlURL string) string {
