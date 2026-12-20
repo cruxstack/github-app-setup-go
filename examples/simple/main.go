@@ -1,5 +1,5 @@
 // Copyright 2025 CruxStack
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 // Example demonstrating a GitHub App with webhook handling using the
 // ghappsetup.Runtime for unified lifecycle management.
