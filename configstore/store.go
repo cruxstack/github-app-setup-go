@@ -1,5 +1,5 @@
 // Copyright 2025 CruxStack
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 // Package configstore provides storage backends for GitHub App credentials.
 // It supports multiple storage backends including AWS SSM Parameter Store,

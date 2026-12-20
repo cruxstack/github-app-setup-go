@@ -1,5 +1,5 @@
 // Copyright 2025 CruxStack
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 // Package ssmresolver provides utilities for resolving AWS SSM Parameter Store
 // ARNs in environment variables.

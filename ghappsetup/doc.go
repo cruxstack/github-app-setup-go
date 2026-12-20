@@ -1,5 +1,5 @@
 // Copyright 2025 CruxStack
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 // Package ghappsetup provides a unified runtime for GitHub App lifecycle
 // management. It coordinates configuration loading, readiness gating, and

@@ -1,5 +1,5 @@
 // Copyright 2025 CruxStack
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 // Package installer provides a web-based installer for creating GitHub Apps
 // using the GitHub App Manifest flow.
